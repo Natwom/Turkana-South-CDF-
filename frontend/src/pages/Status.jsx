@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { accessApplication } from '../services/api'
 import AllocationNotice from '../components/AllocationNotice'
+import { statusLabel } from '../utils/statusLabel'
 
 const STATUS_STYLES = {
   'Draft': 'bg-gray-100 text-gray-700 border-gray-300',
@@ -207,7 +208,7 @@ export default function Status() {
                 <h3 className="mt-1 font-mono text-2xl md:text-3xl font-bold text-brand">{data.application_number}</h3>
               </div>
               <span className={`rounded-full border px-4 py-1.5 text-sm font-bold ${STATUS_STYLES[data.status] || 'bg-gray-100 text-gray-700 border-gray-300'}`}>
-                {data.status}
+                {statusLabel(data.status)}
               </span>
             </div>
 
@@ -269,7 +270,7 @@ export default function Status() {
                       <span className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full border-2 border-white ${
                         i === history.length - 1 ? 'bg-brand ring-2 ring-brand/30' : 'bg-gray-400'
                       }`} />
-                      <p className="text-sm font-semibold text-gray-900">{h.new_status}</p>
+                      <p className="text-sm font-semibold text-gray-900">{statusLabel(h.new_status)}</p>
                       <p className="text-xs text-gray-500">
                         {h.changed_by} · {(h.created_at || '').slice(0, 16).replace('T', ' ')}
                       </p>
