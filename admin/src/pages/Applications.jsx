@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import api, { downloadFile } from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import { statusLabel } from '../utils/statusLabel'
 
 const STATUS_COLORS = {
   'Draft': 'bg-gray-200 text-gray-700', 'Submitted': 'bg-blue-100 text-blue-700',
@@ -82,7 +83,7 @@ function ColumnFilterButton({ col, values, active, onChange }) {
                         e.target.checked ? next.add(v) : next.delete(v)
                         setCheckedVals(next)
                       }} />
-                    <span className="truncate">{v || '(blank)'}</span>
+                    <span className="truncate">{(col.key === 'status' ? statusLabel(v) : v) || '(blank)'}</span>
                   </label>
                 ))}
               </div>
@@ -580,7 +581,7 @@ export default function Applications() {
                     <td className="px-4 py-3 border-b border-gray-100">{a.applicant?.ward}</td>
                     <td className="px-4 py-3 border-b border-gray-100">{Number(a.amount_requested || 0).toLocaleString()}</td>
                     <td className="px-4 py-3 border-b border-gray-100">
-                      <span className={`badge ${STATUS_COLORS[a.status] || 'bg-gray-100'}`}>{a.status}</span>
+                      <span className={`badge ${STATUS_COLORS[a.status] || 'bg-gray-100'}`}>{statusLabel(a.status)}</span>
                     </td>
                     <td className="px-4 py-3 text-gray-500 text-xs border-b border-gray-100">
                       {a.created_at?.slice(0, 10)}
