@@ -176,7 +176,7 @@ export default function Reports() {
             disabled={!!busy}
             onClick={() => download('apps', '/admin/export/applications', 'Turkana_South_Bursary_Applications.xlsx')}
           >
-            {isBusy('apps') ? 'Exporting... (may take a few seconds)' : 'Export All Applications'}
+            {isBusy('apps') ? 'Exporting...' : 'Export All Applications'}
           </button>
           <button
             className="btn-primary"

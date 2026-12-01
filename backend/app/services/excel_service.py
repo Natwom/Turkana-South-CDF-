@@ -1,7 +1,9 @@
 import math
 from io import BytesIO
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 
 EXPORT_HEADERS = ["Application Number", "Student Name", "Reg/Admission No", "ID Number",
     "NEMIS No", "Telephone", "Gender", "Date of Birth", "Constituency", "Ward",
@@ -18,37 +20,49 @@ ALLOC_HEADERS = ["Application Number", "Student Name", "Reg/Admission No", "Inst
 MAX_IMPORT_ROWS = 5000
 
 
+def _new_sheet(title, headers):
+    """Create a write-only workbook (fast, streams rows to disk/memory) with a bold
+    header row and sensible fixed column widths."""
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet(title)
+    # Column widths must be set BEFORE the first row is appended in write-only mode.
+    for i, h in enumerate(headers, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = min(max(len(h) + 2, 14), 30)
+    header_cells = []
+    for h in headers:
+        c = WriteOnlyCell(ws, value=h)
+        c.font = Font(bold=True)
+        header_cells.append(c)
+    ws.append(header_cells)
+    return wb, ws
+
+
+def _safe(ws, v):
+    """Text starting with '=' is stored as plain text so Excel never runs it
+    as a formula (formula injection). Other values are written as-is."""
+    if isinstance(v, str) and v.startswith("="):
+        c = WriteOnlyCell(ws, value=v)
+        c.data_type = "s"
+        return c
+    return v
+
+
 def _append(ws, row):
-    """Append a row; force any text starting with '=' to plain text so Excel
-    never runs it as a formula. Touches only the cells in THIS row, so the
-    cost per row stays constant."""
-    ws.append(row)
-    r = ws._current_row
-    for col, v in enumerate(row, start=1):
-        if isinstance(v, str) and v.startswith("="):
-            ws.cell(row=r, column=col).data_type = "s"
+    ws.append([_safe(ws, v) for v in row])
 
 
-def _autosize(ws, sample_rows=200):
-    """Size columns from the header + first rows only (scanning everything is slow)."""
-    widths = {}
-    last = min(sample_rows, ws.max_row)
-    for row in ws.iter_rows(min_row=1, max_row=last):
-        for c in row:
-            if c.value is not None:
-                w = len(str(c.value)) + 2
-                if w > widths.get(c.column_letter, 0):
-                    widths[c.column_letter] = w
-    for letter, w in widths.items():
-        ws.column_dimensions[letter].width = min(w, 45)
+def _to_bytes(wb) -> bytes:
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def export_applications(apps) -> bytes:
-    wb = Workbook(); ws = wb.active; ws.title = "Applications"
-    ws.append(EXPORT_HEADERS)
-    for c in ws[1]: c.font = Font(bold=True)
+    wb, ws = _new_sheet("Applications", EXPORT_HEADERS)
     for app in apps:
         a, fam = app.applicant, app.family
+        father = fam.father if fam else None
+        mother = fam.mother if fam else None
         _append(ws, [app.application_number, a.full_name if a else "", a.reg_number if a else "",
             a.id_number if a else "", a.nemis_number if a else "", a.telephone if a else "",
             a.gender if a else "", str(a.dob) if a and a.dob else "",
@@ -58,19 +72,15 @@ def export_applications(apps) -> bytes:
             a.campus if a else "", a.level_of_study if a else "", a.course if a else "",
             a.mode_of_study if a else "", a.class_year if a else "",
             a.expected_completion if a else "", app.family_status or "",
-            fam.father.name if fam and fam.father else "", fam.father.occupation if fam and fam.father else "",
-            fam.mother.name if fam and fam.mother else "", fam.mother.occupation if fam and fam.mother else "",
+            father.name if father else "", father.occupation if father else "",
+            mother.name if mother else "", mother.occupation if mother else "",
             len(app.siblings), float(app.amount_requested or 0), app.status,
             str(app.created_at)])
-    _autosize(ws)
-    buf = BytesIO(); wb.save(buf); buf.seek(0)
-    return buf.read()
+    return _to_bytes(wb)
 
 
 def export_allocations(apps, period) -> bytes:
-    wb = Workbook(); ws = wb.active; ws.title = "Allocations"
-    ws.append(ALLOC_HEADERS)
-    for c in ws[1]: c.font = Font(bold=True)
+    wb, ws = _new_sheet("Allocations", ALLOC_HEADERS)
     total_req = total_alloc = 0.0
     for app in apps:
         a = app.applicant
@@ -89,19 +99,14 @@ def export_allocations(apps, period) -> bytes:
     ws.append(["", "", "", "", "", "", "", "", "", "TOTAL REQUESTED", total_req])
     ws.append(["", "", "", "", "", "", "", "", "", "TOTAL ALLOCATED", total_alloc])
     ws.append(["", "", "", "", "", "", "", "", "", "REMAINING FUND", remaining])
-    _autosize(ws)
-    buf = BytesIO(); wb.save(buf); buf.seek(0)
-    return buf.read()
+    return _to_bytes(wb)
 
 
 def allocation_template() -> bytes:
-    wb = Workbook(); ws = wb.active; ws.title = "Allocation Template"
-    ws.append(["Application Number", "Student Name", "Reg/Admission No", "Institution",
-               "Ward", "Course", "Amount Requested", "Amount Allocated", "Status", "Remarks"])
-    for c in ws[1]: c.font = Font(bold=True)
-    _autosize(ws)
-    buf = BytesIO(); wb.save(buf); buf.seek(0)
-    return buf.read()
+    wb, ws = _new_sheet("Allocation Template",
+                        ["Application Number", "Student Name", "Reg/Admission No", "Institution",
+                         "Ward", "Course", "Amount Requested", "Amount Allocated", "Status", "Remarks"])
+    return _to_bytes(wb)
 
 
 def parse_allocation_import(content: bytes):
