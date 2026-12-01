@@ -20,13 +20,13 @@ MAX_IMPORT_ROWS = 5000
 
 def _append(ws, row):
     """Append a row; force any text starting with '=' to plain text so Excel
-    never runs it as a formula (formula injection). O(1) per row: avoids the
-    ws.max_row scan, which made large exports extremely slow."""
+    never runs it as a formula. Touches only the cells in THIS row, so the
+    cost per row stays constant."""
     ws.append(row)
-    r = ws._current_row            # index of the row we just appended
-    for cell in ws[r]:
-        if isinstance(cell.value, str) and cell.value.startswith("="):
-            cell.data_type = "s"
+    r = ws._current_row
+    for col, v in enumerate(row, start=1):
+        if isinstance(v, str) and v.startswith("="):
+            ws.cell(row=r, column=col).data_type = "s"
 
 
 def _autosize(ws, sample_rows=200):

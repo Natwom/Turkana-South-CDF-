@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
@@ -489,11 +490,17 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 @limiter.limit("10/hour")
 def export_applications(request: Request, db: Session = Depends(get_db),
                         admin=Depends(require_roles("REPORTING_OFFICER", "BURSARY_ADMIN"))):
+    t = time.time()
     apps = (db.query(Application)
             .options(*_export_options(include_family=True))
             .order_by(Application.created_at.desc())
             .all())
+    print(f"[export] DB load: {time.time() - t:.1f}s, rows={len(apps)}", flush=True)
+
+    t = time.time()
     data = excel_service.export_applications(apps)
+    print(f"[export] Excel build: {time.time() - t:.1f}s, size={len(data) / 1024:.0f} KB", flush=True)
+
     log_action(admin.username, "Excel exported", "applications")
     return Response(data, media_type=XLSX,
                     headers={"Content-Disposition":
