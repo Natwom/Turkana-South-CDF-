@@ -31,10 +31,15 @@ async function extractError(err) {
       403: 'Your account does not have permission to do this.',
       404: 'Endpoint not found. Check the URL and the route order in admin.py.',
       422: 'The server rejected the request data.',
-      429: 'Too many requests. Wait a moment and try again.',
+      429: 'Too many requests (limit is 10 exports per hour). Wait and try again.',
       500: 'Server error. Check the backend terminal for the traceback.',
     }
     return `Error ${status}${hints[status] ? ' - ' + hints[status] : ''}${detail ? '\n' + detail : ''}`
+  }
+
+  // Request timed out
+  if (err.code === 'ECONNABORTED') {
+    return 'The request timed out. The server is taking too long to build the file.'
   }
 
   // Request was sent but no response (backend down, CORS, wrong baseURL)
@@ -76,7 +81,7 @@ export default function Reports() {
     setStatus(null)
     setBusy(key)
     try {
-      const r = await api.get(url, { responseType: 'blob' })
+      const r = await api.get(url, { responseType: 'blob', timeout: 120000 })
       // Some servers return 200 with an error page/JSON instead of a file
       const type = r.headers?.['content-type'] || ''
       if (type.includes('application/json') || type.includes('text/html')) {
@@ -101,9 +106,15 @@ export default function Reports() {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const r = await api.post('/admin/import/allocations', fd)
+      const r = await api.post('/admin/import/allocations', fd, { timeout: 120000 })
       if (r.data.ok) {
-        setStatus({ type: 'success', text: `Imported ${r.data.imported} allocation(s).` })
+        const note = r.data.errors?.length
+          ? `\nSkipped:\n${r.data.errors.join('\n')}`
+          : ''
+        setStatus({
+          type: r.data.errors?.length ? 'error' : 'success',
+          text: `Imported ${r.data.imported} allocation(s).${note}`,
+        })
       } else {
         setStatus({
           type: 'error',
@@ -122,14 +133,14 @@ export default function Reports() {
     setStatus(null)
     setBusy('audit')
     try {
-      const r = await api.get('/admin/audit-logs')
+      const r = await api.get('/admin/audit-logs', { params: { size: 200 } })
       const header = ['Time', 'User', 'Action', 'Record', 'Detail', 'IP']
       const rows = r.data.items.map(l =>
         [l.at, l.user, l.action, l.record, l.detail, l.ip].map(csvCell).join(',')
       )
       const csv = [header.join(','), ...rows].join('\n')
       saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'audit_log.csv')
-      setStatus({ type: 'success', text: 'Downloaded audit_log.csv' })
+      setStatus({ type: 'success', text: 'Downloaded audit_log.csv (latest 200 entries)' })
     } catch (err) {
       await showError('Audit log download', err)
     } finally {
@@ -165,7 +176,7 @@ export default function Reports() {
             disabled={!!busy}
             onClick={() => download('apps', '/admin/export/applications', 'Turkana_South_Bursary_Applications.xlsx')}
           >
-            {isBusy('apps') ? 'Exporting...' : 'Export All Applications'}
+            {isBusy('apps') ? 'Exporting... (may take a few seconds)' : 'Export All Applications'}
           </button>
           <button
             className="btn-primary"

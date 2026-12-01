@@ -55,6 +55,20 @@ def _related_options():
     ]
 
 
+def _export_options(include_family=True):
+    """Only what the Excel exports actually read (much lighter than _related_options)."""
+    opts = [selectinload(Application.applicant)]
+    if include_family:
+        opts += [
+            selectinload(Application.family).selectinload(FamilyDetail.father),
+            selectinload(Application.family).selectinload(FamilyDetail.mother),
+            selectinload(Application.siblings),
+        ]
+    else:
+        opts.append(selectinload(Application.allocation))
+    return opts
+
+
 # ---------- AUTH ----------
 @router.post("/login")
 @limiter.limit("10/minute")
@@ -476,7 +490,8 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 def export_applications(request: Request, db: Session = Depends(get_db),
                         admin=Depends(require_roles("REPORTING_OFFICER", "BURSARY_ADMIN"))):
     apps = (db.query(Application)
-            .options(selectinload(Application.applicant), *_related_options())
+            .options(*_export_options(include_family=True))
+            .order_by(Application.created_at.desc())
             .all())
     data = excel_service.export_applications(apps)
     log_action(admin.username, "Excel exported", "applications")
@@ -491,7 +506,8 @@ def export_allocations(request: Request, db: Session = Depends(get_db),
                        admin=Depends(require_roles("FINANCE_OFFICER", "REPORTING_OFFICER"))):
     period = db.query(FundingPeriod).filter_by(is_active=True).first()
     apps = (db.query(Application)
-            .options(selectinload(Application.applicant), *_related_options())
+            .options(*_export_options(include_family=False))
+            .order_by(Application.created_at.desc())
             .all())
     data = excel_service.export_allocations(apps, period)
     log_action(admin.username, "Excel exported", "allocations")

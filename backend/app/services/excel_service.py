@@ -19,18 +19,28 @@ MAX_IMPORT_ROWS = 5000
 
 
 def _append(ws, row):
-    """Append a row, forcing any text that starts with '=' to be stored as plain text
-    so Excel never runs it as a formula (formula injection)."""
+    """Append a row; force any text starting with '=' to plain text so Excel
+    never runs it as a formula (formula injection). O(1) per row: avoids the
+    ws.max_row scan, which made large exports extremely slow."""
     ws.append(row)
-    for cell in ws[ws.max_row]:
+    r = ws._current_row            # index of the row we just appended
+    for cell in ws[r]:
         if isinstance(cell.value, str) and cell.value.startswith("="):
             cell.data_type = "s"
 
 
-def _autosize(ws):
-    for col in ws.columns:
-        width = max(len(str(c.value or "")) for c in col) + 2
-        ws.column_dimensions[col[0].column_letter].width = min(width, 45)
+def _autosize(ws, sample_rows=200):
+    """Size columns from the header + first rows only (scanning everything is slow)."""
+    widths = {}
+    last = min(sample_rows, ws.max_row)
+    for row in ws.iter_rows(min_row=1, max_row=last):
+        for c in row:
+            if c.value is not None:
+                w = len(str(c.value)) + 2
+                if w > widths.get(c.column_letter, 0):
+                    widths[c.column_letter] = w
+    for letter, w in widths.items():
+        ws.column_dimensions[letter].width = min(w, 45)
 
 
 def export_applications(apps) -> bytes:
@@ -74,10 +84,11 @@ def export_allocations(apps, period) -> bytes:
             a.ward if a else "", app.family_status or "", float(app.amount_requested or 0), amt,
             "Allocated" if alloc else "Pending", str(alloc.created_at) if alloc else "",
             alloc.allocated_by if alloc else "", alloc.remarks if alloc else ""])
-    ws.append([]); ws.append(["", "", "", "", "", "", "", "", "", "TOTAL REQUESTED", total_req])
+    remaining = (float(period.total_fund or 0) if period else 0) - total_alloc
+    ws.append([])
+    ws.append(["", "", "", "", "", "", "", "", "", "TOTAL REQUESTED", total_req])
     ws.append(["", "", "", "", "", "", "", "", "", "TOTAL ALLOCATED", total_alloc])
-    ws.append(["", "", "", "", "", "", "", "", "", "REMAINING FUND",
-               float(period.total_fund or 0) - total_alloc])
+    ws.append(["", "", "", "", "", "", "", "", "", "REMAINING FUND", remaining])
     _autosize(ws)
     buf = BytesIO(); wb.save(buf); buf.seek(0)
     return buf.read()
