@@ -1,6 +1,6 @@
 import logging
 from contextvars import ContextVar
-from typing import Optional
+from typing import Iterable, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -38,5 +38,27 @@ def log_action(user: str, action: str, record: str = None, detail: str = None, i
     except Exception:
         db.rollback()
         logger.exception("Failed to write audit log entry: %s", action)
+    finally:
+        db.close()
+
+
+def log_actions(user: str, entries: Iterable[Tuple[str, Optional[str], Optional[str]]],
+                ip: str = None):
+    """Write MANY audit entries (action, record, detail) in ONE session and ONE commit.
+    Used by bulk actions so 500 audit rows don't need 500 separate connections.
+    Never raises into the caller."""
+    db: Session = SessionLocal()
+    try:
+        ip_val = _clip(ip or _request_ip.get(), 64)
+        rows = [AuditLog(user=_clip(user, 100), action=_clip(action, 200),
+                         record=_clip(record, 100), detail=_clip(detail, 500),
+                         ip_address=ip_val)
+                for action, record, detail in entries]
+        if rows:
+            db.add_all(rows)
+            db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to write bulk audit log entries")
     finally:
         db.close()

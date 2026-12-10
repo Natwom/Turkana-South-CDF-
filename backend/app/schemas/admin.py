@@ -21,6 +21,11 @@ class VerificationIn(BaseModel):
     checklist: List[str] = Field(max_length=50)
 
 
+class BulkVerifyIn(BaseModel):
+    ids: List[int] = Field(min_length=1, max_length=500)
+    checklist: List[str] = Field(min_length=3, max_length=50)
+
+
 class AllocationIn(BaseModel):
     amount: float = Field(gt=0, le=100_000_000)
     remarks: Optional[str] = Field(default=None, max_length=500)

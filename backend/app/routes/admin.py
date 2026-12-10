@@ -1,5 +1,6 @@
 import os
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
@@ -13,7 +14,7 @@ from ..core.config import settings
 from ..core.security import (DUMMY_HASH, check_csrf, create_token, get_current_admin, hash_password,
                              require_roles, validate_password_strength, verify_password)
 from ..database import get_db
-from ..middleware.audit import log_action
+from ..middleware.audit import log_action, log_actions
 from ..middleware.rate_limit import (client_ip, ensure_not_locked, limiter, login_by_ip,
                                      login_by_ip_user, login_by_user, register_failures)
 from ..models.application import (AdminNote, Allocation, AllocationHistory, ApplicantDetail, Application,
@@ -22,8 +23,8 @@ from ..models.application import (AdminNote, Allocation, AllocationHistory, Appl
 from ..models.funding import FundingPeriod
 from ..models.user import User
 from ..repositories.application_repo import to_list_dict, to_public_dict
-from ..schemas.admin import (AdminLogin, AllocationIn, CorrectionRequestIn, DisburseIn, NoteIn,
-                             StatusUpdate, VerificationIn)
+from ..schemas.admin import (AdminLogin, AllocationIn, BulkVerifyIn, CorrectionRequestIn, DisburseIn,
+                             NoteIn, StatusUpdate, VerificationIn)
 from ..services import excel_service, notify
 from ..services.pdf_service import generate_application_pdf
 from ..services.status import transition
@@ -272,6 +273,75 @@ def verify(app_id: int, payload: VerificationIn, db: Session = Depends(get_db),
     db.commit()
     log_action(admin.username, "Application verified", app.application_number)
     return {"status": app.status}
+
+
+# ---------- BULK VERIFY ----------
+# Only applications currently in one of these statuses can be bulk-verified.
+# ADJUST to your workflow (the front-end copy lives in admin/src/utils/verification.js).
+BULK_VERIFIABLE_STATUSES = ("Signed Form Uploaded", "Under Admin Review")
+BULK_VERIFY_MAX = 500
+BULK_VERIFY_MIN_CHECKLIST = 3
+
+
+@router.post("/applications/bulk-verify")
+def bulk_verify_applications(payload: BulkVerifyIn, db: Session = Depends(get_db),
+                             admin=Depends(require_roles("VERIFICATION_OFFICER", "BURSARY_ADMIN",
+                                                         "SUPER_ADMIN"))):
+    ids = list(dict.fromkeys(payload.ids))  # de-duplicate, keep order
+    if not ids:
+        raise HTTPException(400, "No applications selected.")
+    if len(ids) > BULK_VERIFY_MAX:
+        raise HTTPException(400, f"Too many applications selected at once (maximum {BULK_VERIFY_MAX}).")
+
+    # Clean the checklist the same way for every application in the batch.
+    checklist = list(dict.fromkeys(c.strip()[:100] for c in payload.checklist if c and c.strip()))
+    if len(checklist) < BULK_VERIFY_MIN_CHECKLIST:
+        raise HTTPException(400, f"Tick at least {BULK_VERIFY_MIN_CHECKLIST} checklist items.")
+    checklist_text = ",".join(checklist)[:500]  # VerificationRecord.checklist is String(500)
+
+    actor = admin.username          # read now: attributes expire after commit
+    batch_id = uuid.uuid4().hex[:8]
+
+    # ONE query for the whole batch; lock the rows so two admins can't verify the same ones twice.
+    apps = db.query(Application).filter(Application.id.in_(ids)).with_for_update().all()
+    by_id = {a.id: a for a in apps}
+
+    verified, skipped = [], []
+    for app_id in ids:
+        app = by_id.get(app_id)
+        if not app:
+            skipped.append({"id": app_id, "application_number": None, "reason": "Not found."})
+            continue
+        if app.status == "Verified":
+            skipped.append({"id": app_id, "application_number": app.application_number,
+                            "reason": "Already verified."})
+            continue
+        if app.status not in BULK_VERIFIABLE_STATUSES:
+            skipped.append({"id": app_id, "application_number": app.application_number,
+                            "reason": f"Status is '{app.status}', not ready for verification."})
+            continue
+        db.add(VerificationRecord(application_id=app.id, checklist=checklist_text,
+                                  verified_by=actor))
+        transition(db, app, "Verified", actor,
+                   f"Bulk verification (batch {batch_id}). Checklist: {len(checklist)} items")
+        verified.append(app.application_number)
+
+    # Single transaction: either every eligible application is verified, or none are.
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        log_action(actor, "Bulk verify FAILED", f"batch {batch_id}", f"{len(ids)} requested")
+        raise HTTPException(500, "Bulk verification failed. Nothing was changed.")
+
+    # One audit entry PER application, written in a single audit transaction.
+    log_actions(actor, [("Application verified (bulk)", number, f"batch {batch_id}")
+                        for number in verified])
+    log_action(actor, "Bulk verify completed", f"batch {batch_id}",
+               f"{len(verified)} verified, {len(skipped)} skipped of {len(ids)} requested")
+
+    return {"batch_id": batch_id, "verified": len(verified),
+            "verified_numbers": verified, "skipped": skipped}
 
 
 @router.post("/applications/{app_id}/correction")
