@@ -126,11 +126,6 @@ export default function Landing() {
         <aside className="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-4">Get started</h2>
           <div className="space-y-3">
-            {!closed && (
-              <ActionRow primary to="/apply" title="Start application" text="Begin a new bursary application" />
-            )}
-            <ActionRow to="/continue" title="Continue / upload signed form"
-              text="Use your Application Number and Access Code" />
             <ActionRow to="/status" title="Check status" text="Track the progress of your application" />
           </div>
         </aside>
