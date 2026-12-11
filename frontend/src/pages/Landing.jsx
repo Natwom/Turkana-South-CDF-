@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 
 // ── Edit these lines when the deadline or support numbers change ──
 const DEADLINE_LABEL = '10 December 2026'
-const DEADLINE_DATE = new Date('2026-12-10T23:59:59+03:00') // East Africa Time
 const SUPPORT_PHONE = '0703 779 444'
 const SUPPORT_PHONE_LINK = 'tel:0703779444'
 const SUPPORT_PHONE_2 = '0180 785 456'
@@ -27,8 +26,6 @@ const DOCUMENTS = [
   'Birth certificate to prove kinship (where applicable)',
 ]
 
-const daysLeftUntil = date => Math.ceil((date.getTime() - Date.now()) / 86400000)
-
 const Arrow = () => (
   <svg className="w-4 h-4 shrink-0 text-gray-400 group-hover:text-brand group-hover:translate-x-0.5 transition"
     viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -37,53 +34,31 @@ const Arrow = () => (
   </svg>
 )
 
-function ActionRow({ to, title, text, primary }) {
+function ActionRow({ to, title, text }) {
   return (
     <Link
       to={to}
-      className={`group flex items-center justify-between gap-4 rounded-xl border px-4 py-3.5 transition ${
-        primary
-          ? 'border-brand bg-brand text-white hover:opacity-95 shadow-sm'
-          : 'border-gray-200 bg-white hover:border-brand/40 hover:bg-gray-50'
-      }`}
+      className="group flex items-center justify-between gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3.5 transition hover:border-brand/40 hover:bg-gray-50"
     >
       <span>
-        <span className={`block text-sm font-bold ${primary ? 'text-white' : 'text-gray-900'}`}>{title}</span>
-        <span className={`block text-xs mt-0.5 ${primary ? 'text-white/80' : 'text-gray-500'}`}>{text}</span>
+        <span className="block text-sm font-bold text-gray-900">{title}</span>
+        <span className="block text-xs mt-0.5 text-gray-500">{text}</span>
       </span>
-      {primary
-        ? <svg className="w-4 h-4 shrink-0 text-white" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fillRule="evenodd" clipRule="evenodd"
-              d="M7.2 5.2a1 1 0 011.4 0l4.1 4.1a1 1 0 010 1.4l-4.1 4.1a1 1 0 01-1.4-1.4L10.6 10 7.2 6.6a1 1 0 010-1.4z" />
-          </svg>
-        : <Arrow />}
+      <Arrow />
     </Link>
   )
 }
 
 export default function Landing() {
-  const daysLeft = daysLeftUntil(DEADLINE_DATE)
-  const closed = daysLeft < 0
-  const urgent = !closed && daysLeft <= 7
-
-  const remaining = closed ? 'Closed'
-    : daysLeft === 0 ? 'Last day'
-    : daysLeft === 1 ? '1 day left'
-    : `${daysLeft} days left`
-
   return (
     <div className="space-y-12">
       {/* ───────── Notice strip ───────── */}
-      <div className={`rounded-lg border-l-4 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2 ${
-        closed ? 'border-red-500 bg-red-50 text-red-800'
-          : urgent ? 'border-amber-500 bg-amber-50 text-amber-900'
-          : 'border-brand bg-brand/5 text-gray-800'
-      }`}>
+      <div className="rounded-lg border-l-4 border-red-500 bg-red-50 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
         <p>
-          <strong>{closed ? 'Applications have closed.' : 'Applications are open.'}</strong>{' '}
-          {closed ? `The deadline was ${DEADLINE_LABEL}.` : `Submit before ${DEADLINE_LABEL}.`}
+          <strong>Applications have closed.</strong>{' '}
+          The deadline was {DEADLINE_LABEL}. No new applications or uploads are being accepted.
         </p>
-        <span className="text-xs font-semibold uppercase tracking-wide">{remaining}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide">Closed</span>
       </div>
 
       {/* ───────── Intro + action panel ───────── */}
@@ -98,8 +73,8 @@ export default function Landing() {
           </h1>
           <div className="mt-5 h-1 w-16 rounded-full bg-brand" />
           <p className="mt-6 max-w-xl text-base md:text-lg leading-relaxed text-gray-600">
-            Apply online, upload your supporting documents and receive your Application Number
-            and Access Code immediately. You do not need to create an account.
+            The application window for this financial year is now closed. If you already applied,
+            use your Application Number and Access Code to check the status of your application.
           </p>
 
           <dl className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-gray-200 pt-6">
@@ -109,9 +84,7 @@ export default function Landing() {
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-gray-500">Status</dt>
-              <dd className={`mt-1 text-lg font-bold ${closed ? 'text-red-600' : 'text-green-700'}`}>
-                {closed ? 'Closed' : 'Open'}
-              </dd>
+              <dd className="mt-1 text-lg font-bold text-red-600">Closed</dd>
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-gray-500">Support</dt>
@@ -124,7 +97,7 @@ export default function Landing() {
         </div>
 
         <aside className="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-4">Get started</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-4">Already applied?</h2>
           <div className="space-y-3">
             <ActionRow to="/status" title="Check status" text="Track the progress of your application" />
           </div>
@@ -182,8 +155,7 @@ export default function Landing() {
           <h3 className="font-bold text-amber-900">Keep these safe</h3>
           <p className="mt-2 text-sm leading-relaxed text-amber-900/90">
             Your <strong>Application Number</strong> and <strong>Access Code</strong> are the only
-            way to continue your application, upload the signed form and track your status.
-            Write them down or save a screenshot.
+            way to track your application status. Write them down or save a screenshot.
           </p>
         </div>
 
