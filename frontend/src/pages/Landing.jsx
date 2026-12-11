@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DEADLINE_LABEL, DEADLINE_DATE } from '../config/deadline'
 
-// ── Edit these lines when the deadline or support numbers change ──
-const DEADLINE_LABEL = '10 December 2026'
+// ── Edit these lines when the support numbers change ──
 const SUPPORT_PHONE = '0703 779 444'
 const SUPPORT_PHONE_LINK = 'tel:0703779444'
 const SUPPORT_PHONE_2 = '0180 785 456'
@@ -26,6 +27,55 @@ const DOCUMENTS = [
   'Birth certificate to prove kinship (where applicable)',
 ]
 
+// Ticks every second so the countdown stays live
+function useNow() {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return now
+}
+
+function splitTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return {
+    days: Math.floor(total / 86400),
+    hours: Math.floor((total % 86400) / 3600),
+    minutes: Math.floor((total % 3600) / 60),
+    seconds: total % 60,
+  }
+}
+
+const pad = n => String(n).padStart(2, '0')
+
+function Countdown({ msLeft, urgent }) {
+  const { days, hours, minutes, seconds } = splitTime(msLeft)
+  const units = [
+    { label: 'Days', value: days },
+    { label: 'Hours', value: pad(hours) },
+    { label: 'Minutes', value: pad(minutes) },
+    { label: 'Seconds', value: pad(seconds) },
+  ]
+  return (
+    <div className={`rounded-xl p-4 ${urgent ? 'bg-amber-50 border border-amber-300' : 'bg-brand/5 border border-brand/20'}`}>
+      <p className={`text-xs font-semibold uppercase tracking-wide mb-3 ${urgent ? 'text-amber-800' : 'text-gray-600'}`}>
+        Time remaining to apply
+      </p>
+      <div className="grid grid-cols-4 gap-2 text-center">
+        {units.map(u => (
+          <div key={u.label} className="rounded-lg bg-white border border-gray-200 py-2">
+            <div className={`text-2xl md:text-3xl font-extrabold tabular-nums ${urgent ? 'text-amber-700' : 'text-brand'}`}>
+              {u.value}
+            </div>
+            <div className="text-[10px] uppercase tracking-wide text-gray-500">{u.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const Arrow = () => (
   <svg className="w-4 h-4 shrink-0 text-gray-400 group-hover:text-brand group-hover:translate-x-0.5 transition"
     viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -34,31 +84,60 @@ const Arrow = () => (
   </svg>
 )
 
-function ActionRow({ to, title, text }) {
+function ActionRow({ to, title, text, primary }) {
   return (
     <Link
       to={to}
-      className="group flex items-center justify-between gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3.5 transition hover:border-brand/40 hover:bg-gray-50"
+      className={`group flex items-center justify-between gap-4 rounded-xl border px-4 py-3.5 transition ${
+        primary
+          ? 'border-brand bg-brand text-white hover:opacity-95 shadow-sm'
+          : 'border-gray-200 bg-white hover:border-brand/40 hover:bg-gray-50'
+      }`}
     >
       <span>
-        <span className="block text-sm font-bold text-gray-900">{title}</span>
-        <span className="block text-xs mt-0.5 text-gray-500">{text}</span>
+        <span className={`block text-sm font-bold ${primary ? 'text-white' : 'text-gray-900'}`}>{title}</span>
+        <span className={`block text-xs mt-0.5 ${primary ? 'text-white/80' : 'text-gray-500'}`}>{text}</span>
       </span>
-      <Arrow />
+      {primary
+        ? <svg className="w-4 h-4 shrink-0 text-white" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" clipRule="evenodd"
+              d="M7.2 5.2a1 1 0 011.4 0l4.1 4.1a1 1 0 010 1.4l-4.1 4.1a1 1 0 01-1.4-1.4L10.6 10 7.2 6.6a1 1 0 010-1.4z" />
+          </svg>
+        : <Arrow />}
     </Link>
   )
 }
 
 export default function Landing() {
+  const now = useNow()
+  const msLeft = DEADLINE_DATE.getTime() - now
+  const closed = msLeft <= 0
+  const urgent = !closed && msLeft <= 2 * 86400000 // last 2 days turn amber
+
   return (
     <div className="space-y-12">
       {/* ───────── Notice strip ───────── */}
-      <div className="rounded-lg border-l-4 border-red-500 bg-red-50 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+      <div className={`rounded-lg border-l-4 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2 ${
+        closed ? 'border-red-500 bg-red-50 text-red-800'
+          : urgent ? 'border-amber-500 bg-amber-50 text-amber-900'
+          : 'border-brand bg-brand/5 text-gray-800'
+      }`}>
         <p>
-          <strong>Applications have closed.</strong>{' '}
-          The deadline was {DEADLINE_LABEL}. No new applications or uploads are being accepted.
+          {closed ? (
+            <>
+              <strong>Applications have closed.</strong>{' '}
+              The deadline was {DEADLINE_LABEL}. No new applications or uploads are being accepted.
+            </>
+          ) : (
+            <>
+              <strong>Deadline extended.</strong>{' '}
+              Applications are now open until {DEADLINE_LABEL}.
+            </>
+          )}
         </p>
-        <span className="text-xs font-semibold uppercase tracking-wide">Closed</span>
+        <span className="text-xs font-semibold uppercase tracking-wide">
+          {closed ? 'Closed' : 'Extended'}
+        </span>
       </div>
 
       {/* ───────── Intro + action panel ───────── */}
@@ -73,8 +152,9 @@ export default function Landing() {
           </h1>
           <div className="mt-5 h-1 w-16 rounded-full bg-brand" />
           <p className="mt-6 max-w-xl text-base md:text-lg leading-relaxed text-gray-600">
-            The application window for this financial year is now closed. If you already applied,
-            use your Application Number and Access Code to check the status of your application.
+            {closed
+              ? 'The application window for this financial year is now closed. If you already applied, use your Application Number and Access Code to check the status of your application.'
+              : 'Apply online, upload your supporting documents and receive your Application Number and Access Code immediately. You do not need to create an account.'}
           </p>
 
           <dl className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-gray-200 pt-6">
@@ -84,7 +164,9 @@ export default function Landing() {
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-gray-500">Status</dt>
-              <dd className="mt-1 text-lg font-bold text-red-600">Closed</dd>
+              <dd className={`mt-1 text-lg font-bold ${closed ? 'text-red-600' : 'text-green-700'}`}>
+                {closed ? 'Closed' : 'Open'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-gray-500">Support</dt>
@@ -96,10 +178,23 @@ export default function Landing() {
           </dl>
         </div>
 
-        <aside className="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-4">Already applied?</h2>
-          <div className="space-y-3">
-            <ActionRow to="/status" title="Check status" text="Track the progress of your application" />
+        <aside className="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
+          {!closed && <Countdown msLeft={msLeft} urgent={urgent} />}
+
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-4">
+              {closed ? 'Already applied?' : 'Get started'}
+            </h2>
+            <div className="space-y-3">
+              {!closed && (
+                <>
+                  <ActionRow primary to="/apply" title="Start application" text="Begin a new bursary application" />
+                  <ActionRow to="/continue" title="Continue / upload signed form"
+                    text="Use your Application Number and Access Code" />
+                </>
+              )}
+              <ActionRow to="/status" title="Check status" text="Track the progress of your application" />
+            </div>
           </div>
         </aside>
       </section>
@@ -155,7 +250,8 @@ export default function Landing() {
           <h3 className="font-bold text-amber-900">Keep these safe</h3>
           <p className="mt-2 text-sm leading-relaxed text-amber-900/90">
             Your <strong>Application Number</strong> and <strong>Access Code</strong> are the only
-            way to track your application status. Write them down or save a screenshot.
+            way to continue your application, upload the signed form and track your status.
+            Write them down or save a screenshot.
           </p>
         </div>
 

@@ -29,7 +29,7 @@ _DUMMY_CODE = "X" * 12
 # ── Application deadline (East Africa Time). Can be overridden on Render with the
 #    APPLICATIONS_CLOSE_AT environment variable, e.g. 2027-12-10T23:59:59+03:00 ──
 APPLICATIONS_CLOSE_AT = datetime.fromisoformat(
-    os.getenv("APPLICATIONS_CLOSE_AT", "2026-12-10T23:59:59+03:00")
+    os.getenv("APPLICATIONS_CLOSE_AT", "2026-12-15T23:59:59+03:00")
 )
 
 

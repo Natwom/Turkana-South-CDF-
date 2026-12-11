@@ -1,6 +1,9 @@
 import { Outlet, Link } from 'react-router-dom'
+import { isClosed } from '../config/deadline'
 
 export default function PublicLayout() {
+  const closed = isClosed()
+
   return (
     <div className="min-h-screen flex flex-col relative">
       <div
@@ -18,6 +21,8 @@ export default function PublicLayout() {
           </div>
           <nav className="flex gap-4 text-sm font-medium">
             <Link to="/" className="hover:underline">Home</Link>
+            {!closed && <Link to="/apply" className="hover:underline">Apply</Link>}
+            {!closed && <Link to="/continue" className="hover:underline">Continue</Link>}
             <Link to="/status" className="hover:underline">Status</Link>
           </nav>
         </div>
