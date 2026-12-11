@@ -26,6 +26,18 @@ ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png"}
 DOC_TYPE_RE = re.compile(r"^[A-Za-z0-9_\- ]{1,50}$")
 _DUMMY_CODE = "X" * 12
 
+# ── Application deadline (East Africa Time). Can be overridden on Render with the
+#    APPLICATIONS_CLOSE_AT environment variable, e.g. 2027-12-10T23:59:59+03:00 ──
+APPLICATIONS_CLOSE_AT = datetime.fromisoformat(
+    os.getenv("APPLICATIONS_CLOSE_AT", "2026-12-10T23:59:59+03:00")
+)
+
+
+def ensure_open():
+    """Block any create/edit/submit/upload once the deadline has passed."""
+    if datetime.now(timezone.utc) > APPLICATIONS_CLOSE_AT:
+        raise HTTPException(403, "The bursary application period has closed.")
+
 
 def _detect_type(content: bytes) -> Optional[str]:
     """Identify the real file type from its first bytes (not from the filename)."""
@@ -113,6 +125,7 @@ def _find_duplicate(db: Session, reg_number: str, institution: str, exclude_app_
 @router.post("", response_model=ApplicationResponse, status_code=201)
 @limiter.limit("5/minute;30/hour")
 def create_application(request: Request, payload: ApplicationCreate, db: Session = Depends(get_db)):
+    ensure_open()
     period = db.get(FundingPeriod, payload.funding_period_id)
     if not period or not period.is_active:
         raise HTTPException(400, "No active bursary application period.")
@@ -142,6 +155,7 @@ def create_application(request: Request, payload: ApplicationCreate, db: Session
 @limiter.limit("20/minute")
 def update_existing_application(request: Request, application_number: str, payload: ApplicationCreate,
                                 x_access_code: str = Header(...), db: Session = Depends(get_db)):
+    ensure_open()
     # Access code now travels in the X-Access-Code header, not the URL (URLs end up in logs).
     app = get_by_credentials(db, request, application_number, x_access_code)
     if app.status not in ("Draft", "Correction Required"):
@@ -169,6 +183,7 @@ def access_application(request: Request, payload: AccessRequest, db: Session = D
 @limiter.limit("10/minute")
 def submit_application(request: Request, application_number: str, access_code: str = Form(..., max_length=64),
                        db: Session = Depends(get_db)):
+    ensure_open()
     app = get_by_credentials(db, request, application_number, access_code)
     if app.status not in ("Draft", "Correction Required"):
         raise HTTPException(400, f"Application already submitted (status: {app.status}).")
@@ -186,6 +201,7 @@ def upload_document(request: Request, application_number: str,
                     access_code: str = Form(..., max_length=64),
                     doc_type: str = Form(..., max_length=50), file: UploadFile = File(...),
                     db: Session = Depends(get_db)):
+    ensure_open()
     app = get_by_credentials(db, request, application_number, access_code)
     if app.status not in ("Draft", "Correction Required"):
         raise HTTPException(400, "Documents are read-only at this stage. Wait for admin review.")
@@ -199,6 +215,7 @@ def upload_document(request: Request, application_number: str,
 def upload_signed_form(request: Request, application_number: str,
                        access_code: str = Form(..., max_length=64),
                        file: UploadFile = File(...), db: Session = Depends(get_db)):
+    ensure_open()
     app = get_by_credentials(db, request, application_number, access_code)
     if app.status not in ("Awaiting Physical Verification", "Submitted"):
         raise HTTPException(400, f"Signed form cannot be uploaded while status is {app.status}.")
