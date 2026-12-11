@@ -18,8 +18,6 @@ export default function PublicLayout() {
           </div>
           <nav className="flex gap-4 text-sm font-medium">
             <Link to="/" className="hover:underline">Home</Link>
-            <Link to="/apply" className="hover:underline">Apply</Link>
-            <Link to="/continue" className="hover:underline">Continue</Link>
             <Link to="/status" className="hover:underline">Status</Link>
           </nav>
         </div>
